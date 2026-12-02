@@ -52,7 +52,7 @@ import com.satish.musicplayer.ui.screens.EqualizerSheet
 import com.satish.musicplayer.ui.screens.LibraryScreen
 import com.satish.musicplayer.ui.screens.NowPlayingSheet
 import com.satish.musicplayer.ui.screens.QueueSheet
-import com.satish.musicplayer.ui.theme.OfflineMusicPlayerTheme
+import com.satish.musicplayer.ui.theme.RagaTheme
 
 class MainActivity : ComponentActivity() {
 
@@ -63,15 +63,15 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
 
         setContent {
-            OfflineMusicPlayerTheme {
-                OfflineMusicPlayerRoot(viewModel = viewModel)
+            RagaTheme {
+                RagaPlayerRoot(viewModel = viewModel)
             }
         }
     }
 }
 
 @Composable
-private fun OfflineMusicPlayerRoot(viewModel: MusicPlayerViewModel) {
+private fun RagaPlayerRoot(viewModel: MusicPlayerViewModel) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
 
@@ -229,7 +229,7 @@ private fun PermissionScreen(
             )
             Spacer(modifier = Modifier.height(10.dp))
             Text(
-                text = "This offline music player needs permission to read your device's local audio library and display playback notifications.",
+                text = "Raga needs permission to read your device's local audio library and display playback notifications.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,

@@ -5,6 +5,10 @@ plugins {
     alias(libs.plugins.ksp)
 }
 
+base {
+    archivesName.set("raga")
+}
+
 android {
     namespace = "com.satish.musicplayer"
     compileSdk = 36
@@ -53,6 +57,37 @@ android {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
     }
+
+    testOptions {
+        unitTests {
+            isIncludeAndroidResources = true
+            all {
+                it.jvmArgs(
+                    "--add-opens=java.base/java.lang=ALL-UNNAMED",
+                    "--add-opens=java.base/java.util=ALL-UNNAMED",
+                    "--add-opens=java.base/java.io=ALL-UNNAMED",
+                    "--add-opens=java.base/java.net=ALL-UNNAMED",
+                    "--add-opens=java.base/java.security=ALL-UNNAMED",
+                    "--add-opens=java.base/java.text=ALL-UNNAMED",
+                    "--add-opens=java.base/jdk.internal.access=ALL-UNNAMED",
+                    "--add-opens=java.desktop/java.awt.font=ALL-UNNAMED",
+                    "--add-opens=jdk.compiler/com.sun.tools.javac.api=ALL-UNNAMED",
+                )
+            }
+        }
+    }
+}
+
+val debugApkDir = layout.buildDirectory.dir("outputs/apk/debug")
+tasks.matching { it.name == "assembleDebug" }.configureEach {
+    doLast {
+        val outDir = debugApkDir.get().asFile
+        val sourceApk = outDir.listFiles()
+            ?.firstOrNull { it.isFile && it.extension == "apk" && it.name != "raga.apk" }
+        if (sourceApk != null) {
+            sourceApk.copyTo(outDir.resolve("raga.apk"), overwrite = true)
+        }
+    }
 }
 
 dependencies {
@@ -80,4 +115,10 @@ dependencies {
     implementation(libs.androidx.media3.common)
 
     implementation(libs.coil.compose)
+
+    testImplementation(libs.junit)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.core)
+    testImplementation(libs.androidx.room.testing)
+    testImplementation(libs.kotlinx.coroutines.test)
 }

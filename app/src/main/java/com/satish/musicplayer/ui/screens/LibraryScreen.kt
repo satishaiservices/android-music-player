@@ -90,7 +90,7 @@ fun LibraryScreen(
                 title = {
                     Column {
                         Text(
-                            text = "Offline Music",
+                            text = "Raga",
                             fontWeight = FontWeight.Bold,
                         )
                         Text(

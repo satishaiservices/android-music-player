@@ -141,22 +141,25 @@ class PlaybackManager(private val appContext: Context) {
 
     fun seekToFirst() {
         val mediaController = controller ?: return
-        if (mediaController.mediaItemCount > 0) {
-            mediaController.seekTo(0, 0L)
+        val targetIndex = QueueNavigation.firstIndex(mediaController.mediaItemCount) ?: return
+        if (mediaController.playbackState == Player.STATE_IDLE) {
+            mediaController.prepare()
         }
+        mediaController.seekTo(targetIndex, 0L)
     }
 
     fun seekToLast() {
         val mediaController = controller ?: return
-        val count = mediaController.mediaItemCount
-        if (count > 0) {
-            mediaController.seekTo(count - 1, 0L)
+        val targetIndex = QueueNavigation.lastIndex(mediaController.mediaItemCount) ?: return
+        if (mediaController.playbackState == Player.STATE_IDLE) {
+            mediaController.prepare()
         }
+        mediaController.seekTo(targetIndex, 0L)
     }
 
     fun seekToQueueIndex(index: Int) {
         val mediaController = controller ?: return
-        if (index in 0 until mediaController.mediaItemCount) {
+        if (QueueNavigation.canRemoveAt(index, mediaController.mediaItemCount)) {
             mediaController.seekTo(index, 0L)
             if (!mediaController.isPlaying) {
                 mediaController.play()
@@ -172,7 +175,7 @@ class PlaybackManager(private val appContext: Context) {
         val mediaController = controller ?: return
         val count = mediaController.mediaItemCount
         val currentIdx = mediaController.currentMediaItemIndex
-        if (currentIdx !in 0 until count) return
+        if (!QueueNavigation.canRemoveAt(currentIdx, count)) return
 
         val wasPlaying = mediaController.playWhenReady || mediaController.isPlaying
         mediaController.removeMediaItem(currentIdx)
@@ -186,7 +189,7 @@ class PlaybackManager(private val appContext: Context) {
 
     fun removeFromQueueAt(index: Int) {
         val mediaController = controller ?: return
-        if (index in 0 until mediaController.mediaItemCount) {
+        if (QueueNavigation.canRemoveAt(index, mediaController.mediaItemCount)) {
             mediaController.removeMediaItem(index)
         }
     }
@@ -229,7 +232,8 @@ class PlaybackManager(private val appContext: Context) {
         val item = player.currentMediaItem
         val metadata = item?.mediaMetadata
         val duration = player.duration.takeIf { it > 0L } ?: 0L
-        val position = player.currentPosition.coerceIn(0L, duration.coerceAtLeast(player.currentPosition))
+        val rawPosition = player.currentPosition.coerceAtLeast(0L)
+        val position = if (duration > 0L) rawPosition.coerceAtMost(duration) else rawPosition
         val mediaId = item?.mediaId?.toLongOrNull()
 
         _playbackState.value = PlaybackUiState(
@@ -254,16 +258,14 @@ class PlaybackManager(private val appContext: Context) {
 
     private fun updateQueuePreview(player: Player) {
         val count = player.mediaItemCount
-        if (count == 0) {
+        val range = QueueNavigation.previewRange(player.currentMediaItemIndex, count)
+        if (range.isEmpty()) {
             _queuePreview.value = emptyList()
             return
         }
-        val current = player.currentMediaItemIndex.coerceIn(0, count - 1)
-        val windowStart = (current - 25).coerceAtLeast(0)
-        val windowEnd = (current + 75).coerceAtMost(count - 1)
 
-        val preview = buildList(windowEnd - windowStart + 1) {
-            for (i in windowStart..windowEnd) {
+        val preview = buildList(range.last - range.first + 1) {
+            for (i in range) {
                 val mediaItem = player.getMediaItemAt(i)
                 val meta = mediaItem.mediaMetadata
                 add(

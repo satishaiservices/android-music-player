@@ -12,7 +12,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 data class LibrarySyncState(
@@ -48,116 +47,125 @@ class MediaStoreRepository(
 
     /**
      * Queries MediaStore on [Dispatchers.IO] and syncs additions, updates, and deletions into
-     * Room using 500-row chunked batches so 7,000+ track libraries remain responsive.
+     * Room using 500-row chunked batches so 7,500+ track libraries remain responsive.
      */
     suspend fun syncLibrary(): Result<Int> = withContext(Dispatchers.IO) {
-        if (syncMutex.isLocked) {
+        if (!syncMutex.tryLock()) {
             return@withContext Result.success(_syncState.value.scannedCount)
         }
-        syncMutex.withLock {
+        try {
             _syncState.value = LibrarySyncState(isSyncing = true, scannedCount = 0, lastError = null)
-            try {
-                val scannedIds = HashSet<Long>(8192)
-                val batch = ArrayList<SongEntity>(BATCH_SIZE)
-                var totalScanned = 0
+            val scannedIds = HashSet<Long>(8192)
+            val batch = ArrayList<SongEntity>(BATCH_SIZE)
+            var totalScanned = 0
 
-                val projection = arrayOf(
-                    MediaStore.Audio.Media._ID,
-                    MediaStore.Audio.Media.TITLE,
-                    MediaStore.Audio.Media.ARTIST,
-                    MediaStore.Audio.Media.ALBUM,
-                    MediaStore.Audio.Media.YEAR,
-                    MediaStore.Audio.Media.DURATION,
-                    MediaStore.Audio.Media.ALBUM_ID,
-                    MediaStore.Audio.Media.DATE_MODIFIED,
-                )
+            val projection = arrayOf(
+                MediaStore.Audio.Media._ID,
+                MediaStore.Audio.Media.TITLE,
+                MediaStore.Audio.Media.ARTIST,
+                MediaStore.Audio.Media.ALBUM,
+                MediaStore.Audio.Media.YEAR,
+                MediaStore.Audio.Media.DURATION,
+                MediaStore.Audio.Media.ALBUM_ID,
+                MediaStore.Audio.Media.DATE_MODIFIED,
+            )
 
-                val selection = "${MediaStore.Audio.Media.IS_MUSIC} != 0 AND ${MediaStore.Audio.Media.DURATION} > 0"
-                val sortOrder = "${MediaStore.Audio.Media._ID} ASC"
+            val selection = "${MediaStore.Audio.Media.IS_MUSIC} != 0 AND ${MediaStore.Audio.Media.DURATION} > 0"
+            val sortOrder = "${MediaStore.Audio.Media._ID} ASC"
 
-                context.contentResolver.query(
-                    MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
-                    projection,
-                    selection,
-                    null,
-                    sortOrder,
-                )?.use { cursor ->
-                    val idCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
-                    val titleCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE)
-                    val artistCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST)
-                    val albumCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM)
-                    val yearCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.YEAR)
-                    val durationCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
-                    val albumIdCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM_ID)
-                    val modifiedCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_MODIFIED)
+            context.contentResolver.query(
+                MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+                projection,
+                selection,
+                null,
+                sortOrder,
+            )?.use { cursor ->
+                val idCol = cursor.getColumnIndex(MediaStore.Audio.Media._ID)
+                val titleCol = cursor.getColumnIndex(MediaStore.Audio.Media.TITLE)
+                val artistCol = cursor.getColumnIndex(MediaStore.Audio.Media.ARTIST)
+                val albumCol = cursor.getColumnIndex(MediaStore.Audio.Media.ALBUM)
+                val yearCol = cursor.getColumnIndex(MediaStore.Audio.Media.YEAR)
+                val durationCol = cursor.getColumnIndex(MediaStore.Audio.Media.DURATION)
+                val albumIdCol = cursor.getColumnIndex(MediaStore.Audio.Media.ALBUM_ID)
+                val modifiedCol = cursor.getColumnIndex(MediaStore.Audio.Media.DATE_MODIFIED)
 
-                    while (cursor.moveToNext()) {
-                        val id = cursor.getLong(idCol)
-                        val contentUri = ContentUris.withAppendedId(
-                            MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
-                            id,
-                        ).toString()
+                if (idCol < 0) return@use
 
-                        val rawTitle = cursor.getString(titleCol)?.trim().orEmpty()
-                        val rawArtist = cursor.getString(artistCol)?.trim().orEmpty()
-                        val rawAlbum = cursor.getString(albumCol)?.trim().orEmpty()
+                while (cursor.moveToNext()) {
+                    if (cursor.isNull(idCol)) continue
+                    val id = cursor.getLong(idCol)
+                    if (id <= 0L) continue
 
-                        val entity = SongEntity(
-                            id = id,
-                            contentUri = contentUri,
-                            title = rawTitle.ifEmpty { "Unknown Track" },
-                            artist = if (rawArtist.isEmpty() || rawArtist == "<unknown>") "Unknown Artist" else rawArtist,
-                            album = if (rawAlbum.isEmpty() || rawAlbum == "<unknown>") "Unknown Album" else rawAlbum,
-                            year = cursor.getInt(yearCol).coerceAtLeast(0),
-                            durationMs = cursor.getLong(durationCol).coerceAtLeast(0L),
-                            albumId = cursor.getLong(albumIdCol),
-                            dateModified = cursor.getLong(modifiedCol),
-                        )
+                    val contentUri = ContentUris.withAppendedId(
+                        MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+                        id,
+                    ).toString()
 
-                        scannedIds.add(id)
-                        batch.add(entity)
-                        totalScanned++
+                    val rawTitle = if (titleCol >= 0 && !cursor.isNull(titleCol)) cursor.getString(titleCol) else null
+                    val rawArtist = if (artistCol >= 0 && !cursor.isNull(artistCol)) cursor.getString(artistCol) else null
+                    val rawAlbum = if (albumCol >= 0 && !cursor.isNull(albumCol)) cursor.getString(albumCol) else null
+                    val rawYear = if (yearCol >= 0 && !cursor.isNull(yearCol)) cursor.getInt(yearCol) else 0
+                    val rawDuration = if (durationCol >= 0 && !cursor.isNull(durationCol)) cursor.getLong(durationCol) else 0L
+                    val rawAlbumId = if (albumIdCol >= 0 && !cursor.isNull(albumIdCol)) cursor.getLong(albumIdCol) else 0L
+                    val rawModified = if (modifiedCol >= 0 && !cursor.isNull(modifiedCol)) cursor.getLong(modifiedCol) else 0L
 
-                        if (batch.size >= BATCH_SIZE) {
-                            songDao.upsertBatch(batch.toList())
-                            batch.clear()
-                            _syncState.value = LibrarySyncState(
-                                isSyncing = true,
-                                scannedCount = totalScanned,
-                                lastError = null,
-                            )
-                        }
-                    }
+                    val entity = normalizeSongEntity(
+                        id = id,
+                        contentUri = contentUri,
+                        rawTitle = rawTitle,
+                        rawArtist = rawArtist,
+                        rawAlbum = rawAlbum,
+                        rawYear = rawYear,
+                        rawDurationMs = rawDuration,
+                        albumId = rawAlbumId,
+                        dateModified = rawModified,
+                    )
 
-                    if (batch.isNotEmpty()) {
+                    scannedIds.add(id)
+                    batch.add(entity)
+                    totalScanned++
+
+                    if (batch.size >= BATCH_SIZE) {
                         songDao.upsertBatch(batch.toList())
                         batch.clear()
+                        _syncState.value = LibrarySyncState(
+                            isSyncing = true,
+                            scannedCount = totalScanned,
+                            lastError = null,
+                        )
                     }
                 }
 
-                // Remove songs deleted from the device since last scan (chunked for SQLite parameter limit)
-                val existingIds = songDao.getAllIds()
-                val removedIds = existingIds.filter { it !in scannedIds }
-                if (removedIds.isNotEmpty()) {
-                    removedIds.chunked(BATCH_SIZE).forEach { chunk ->
-                        songDao.deleteByIds(chunk)
-                    }
+                if (batch.isNotEmpty()) {
+                    songDao.upsertBatch(batch.toList())
+                    batch.clear()
                 }
-
-                _syncState.value = LibrarySyncState(
-                    isSyncing = false,
-                    scannedCount = totalScanned,
-                    lastError = null,
-                )
-                Result.success(totalScanned)
-            } catch (t: Throwable) {
-                _syncState.value = LibrarySyncState(
-                    isSyncing = false,
-                    scannedCount = _syncState.value.scannedCount,
-                    lastError = t.message ?: "Failed to scan audio library",
-                )
-                Result.failure(t)
             }
+
+            // Remove songs deleted from the device since last scan (chunked for SQLite parameter limit)
+            val existingIds = songDao.getAllIds()
+            val removedIds = existingIds.filter { it !in scannedIds }
+            if (removedIds.isNotEmpty()) {
+                removedIds.chunked(BATCH_SIZE).forEach { chunk ->
+                    songDao.deleteByIds(chunk)
+                }
+            }
+
+            _syncState.value = LibrarySyncState(
+                isSyncing = false,
+                scannedCount = totalScanned,
+                lastError = null,
+            )
+            Result.success(totalScanned)
+        } catch (t: Throwable) {
+            _syncState.value = LibrarySyncState(
+                isSyncing = false,
+                scannedCount = _syncState.value.scannedCount,
+                lastError = t.message ?: "Failed to scan audio library",
+            )
+            Result.failure(t)
+        } finally {
+            syncMutex.unlock()
         }
     }
 
@@ -171,5 +179,43 @@ class MediaStoreRepository(
 
     companion object {
         const val BATCH_SIZE = 500
+
+        fun normalizeSongEntity(
+            id: Long,
+            contentUri: String,
+            rawTitle: String?,
+            rawArtist: String?,
+            rawAlbum: String?,
+            rawYear: Int,
+            rawDurationMs: Long,
+            albumId: Long,
+            dateModified: Long,
+        ): SongEntity {
+            val cleanTitle = rawTitle?.trim().orEmpty()
+            val cleanArtist = rawArtist?.trim().orEmpty()
+            val cleanAlbum = rawAlbum?.trim().orEmpty()
+
+            return SongEntity(
+                id = id,
+                contentUri = contentUri.ifBlank {
+                    ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id).toString()
+                },
+                title = cleanTitle.ifEmpty { "Unknown Track" },
+                artist = if (cleanArtist.isEmpty() || cleanArtist.equals("<unknown>", ignoreCase = true)) {
+                    "Unknown Artist"
+                } else {
+                    cleanArtist
+                },
+                album = if (cleanAlbum.isEmpty() || cleanAlbum.equals("<unknown>", ignoreCase = true)) {
+                    "Unknown Album"
+                } else {
+                    cleanAlbum
+                },
+                year = rawYear.coerceAtLeast(0),
+                durationMs = rawDurationMs.coerceAtLeast(0L),
+                albumId = albumId.coerceAtLeast(0L),
+                dateModified = dateModified.coerceAtLeast(0L),
+            )
+        }
     }
 }

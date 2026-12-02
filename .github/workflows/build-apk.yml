@@ -1,4 +1,4 @@
-name: Build Android APK
+name: Build Raga Android APK
 
 on:
   push:
@@ -25,12 +25,15 @@ jobs:
         with:
           gradle-version: '8.13'
 
-      - name: Build Debug APK
+      - name: Run QA Unit & 7,500+ Track Stress Tests
+        run: gradle testDebugUnitTest --stacktrace
+
+      - name: Build Raga Debug APK
         run: gradle assembleDebug --stacktrace
 
-      - name: Upload Debug APK
+      - name: Upload raga.apk Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: app-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: raga-apk
+          path: app/build/outputs/apk/debug/raga.apk
           if-no-files-found: error

@@ -1,0 +1,32 @@
+package com.satish.musicplayer.ui.theme
+
+import androidx.compose.ui.graphics.Color
+
+// Dark Theme (Espresso Roast — Active 18:00 / 6:00 PM to 05:59 AM)
+val EspressoBackground = Color(0xFF160E09)
+val EspressoSurface = Color(0xFF160E09)
+val DarkRoast = Color(0xFF241710)
+val DarkRoastHigh = Color(0xFF2F1E15)
+val CaramelCrema = Color(0xFFD7A87E)
+val DarkBean = Color(0xFF2A170B)
+val CaramelContainer = Color(0xFF472B19)
+val CaramelOnContainer = Color(0xFFF5D8BD)
+val RoastedHazelnut = Color(0xFFB89272)
+val CopperMocha = Color(0xFFC98A63)
+val SteamedMilkCream = Color(0xFFF5EBE1)
+val LatteFoam = Color(0xFFD3C2B4)
+val EspressoOutline = Color(0xFF4E3728)
+
+// Light Theme (Cappuccino Latte — Active 06:00 AM to 17:59 / 5:59 PM)
+val WarmOatMilk = Color(0xFFFAF4EE)
+val CreamyLatte = Color(0xFFEFE4D8)
+val CreamyLatteHigh = Color(0xFFE6D7C7)
+val RichRoastedCoffee = Color(0xFF5C341E)
+val PureCream = Color(0xFFFFFFFF)
+val LattePrimaryContainer = Color(0xFFEBD2BF)
+val LatteOnPrimaryContainer = Color(0xFF2D1609)
+val CinnamonRoast = Color(0xFF7A523B)
+val WarmAmber = Color(0xFF8C5832)
+val DarkEspressoInk = Color(0xFF23150D)
+val MochaBrown = Color(0xFF574337)
+val LatteOutline = Color(0xFFCBB6A4)
