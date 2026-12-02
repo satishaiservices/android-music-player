@@ -3,10 +3,15 @@ package com.satish.musicplayer.playback
 import android.app.PendingIntent
 import android.content.Intent
 import android.os.Bundle
+import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.source.ShuffleOrder
+import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import androidx.media3.session.SessionCommand
@@ -17,6 +22,7 @@ import com.satish.musicplayer.MusicPlayerApp
 import java.util.concurrent.Executor
 import java.util.concurrent.TimeUnit
 
+@OptIn(UnstableApi::class)
 class PlaybackService : MediaSessionService() {
 
     private var mediaSession: MediaSession? = null
@@ -31,6 +37,18 @@ class PlaybackService : MediaSessionService() {
                 equalizerController.attachToAudioSession(audioSessionId)
             }
         }
+
+        override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
+            if (shuffleModeEnabled && player.mediaItemCount > 1) {
+                val order = QueueNavigation.buildShuffledOrder(
+                    queueSize = player.mediaItemCount,
+                    currentIndex = player.currentMediaItemIndex,
+                )
+                player.setShuffleOrder(
+                    ShuffleOrder.DefaultShuffleOrder(order, System.nanoTime()),
+                )
+            }
+        }
     }
 
     override fun onCreate() {
@@ -41,7 +59,12 @@ class PlaybackService : MediaSessionService() {
             .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
             .build()
 
+        // Enable constant-bitrate seeking across MP3, AAC/M4A, FLAC, WAV, OGG, Opus, and AMR
+        val extractorsFactory = DefaultExtractorsFactory()
+            .setConstantBitrateSeekingEnabled(true)
+
         player = ExoPlayer.Builder(this)
+            .setMediaSourceFactory(DefaultMediaSourceFactory(this, extractorsFactory))
             .setAudioAttributes(audioAttributes, /* handleAudioFocus = */ true)
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_LOCAL)
@@ -121,6 +144,15 @@ class PlaybackService : MediaSessionService() {
                 val staged = PlaybackQueueBridge.consume()
                 if (staged != null && staged.items.isNotEmpty()) {
                     player.setMediaItems(staged.items, staged.startIndex, 0L)
+                    if (player.shuffleModeEnabled && staged.items.size > 1) {
+                        val order = QueueNavigation.buildShuffledOrder(
+                            queueSize = staged.items.size,
+                            currentIndex = staged.startIndex,
+                        )
+                        player.setShuffleOrder(
+                            ShuffleOrder.DefaultShuffleOrder(order, System.nanoTime()),
+                        )
+                    }
                     player.prepare()
                     player.play()
                 }

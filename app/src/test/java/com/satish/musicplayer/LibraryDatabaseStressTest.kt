@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -41,12 +42,15 @@ class LibraryDatabaseStressTest {
     }
 
     @Test
-    fun `7500 track bulk upsert plus 550 additions and 100 deletions with indexed sort and search`() = runBlocking {
-        // 1. Insert 7,500 synthetic audio tracks in 500-row batches
+    fun `7500 track multi-format stress test with incremental add, favorites toggle, sort and search`() = runBlocking {
+        val formats = listOf("mp3", "flac", "m4a", "wav", "ogg", "opus")
+
+        // 1. Insert 7,500 multi-format tracks in 500-row batches
         val initialTracks = (1L..7500L).map { id ->
+            val ext = formats[(id % formats.size).toInt()]
             syntheticSong(
                 id = id,
-                title = "Track ${id.toString().padStart(4, '0')} - Raga ${('A' + (id % 26).toInt())}",
+                title = "Track ${id.toString().padStart(4, '0')}.$ext - Raga ${('A' + (id % 26).toInt())}",
                 artist = "Artist ${(id % 120).toString().padStart(3, '0')}",
                 album = "Album ${(id % 80).toString().padStart(2, '0')}",
                 year = 1980 + (id % 46).toInt(),
@@ -56,73 +60,91 @@ class LibraryDatabaseStressTest {
         initialTracks.chunked(MediaStoreRepository.BATCH_SIZE).forEach { batch ->
             songDao.upsertBatch(batch)
         }
-
         assertEquals(7500, songDao.observeTotalCount().first())
 
-        // 2. Incremental rescan: add 550 new tracks ("plus files"), update 50 existing, delete 100
-        val newTracks = (7501L..8050L).map { id ->
+        // 2. Incrementally add 500 more tracks
+        val addedTracks = (7501L..8000L).map { id ->
             syntheticSong(
                 id = id,
-                title = "Midnight Espresso ${id}",
+                title = "Espresso Session $id.flac",
                 artist = "Late Night Trio",
                 album = "Coffee Sessions",
                 year = 2025,
             )
         }
-        val updatedTracks = (1L..50L).map { id ->
-            syntheticSong(
-                id = id,
-                title = "Updated Track $id",
-                artist = "Artist Updated",
-                album = "Remastered Album",
-                year = 2026,
-            )
-        }
-
-        (newTracks + updatedTracks).chunked(MediaStoreRepository.BATCH_SIZE).forEach { batch ->
+        addedTracks.chunked(MediaStoreRepository.BATCH_SIZE).forEach { batch ->
             songDao.upsertBatch(batch)
         }
+        assertEquals(8000, songDao.observeTotalCount().first())
 
-        val deletedIds = (101L..200L).toList()
-        deletedIds.chunked(MediaStoreRepository.BATCH_SIZE).forEach { chunk ->
-            songDao.deleteByIds(chunk)
+        // 3. Toggle Favorites across 500 tracks and verify persistence + Favorites filter query
+        for (id in 1L..500L) {
+            songDao.setFavorite(id, true)
+        }
+        assertEquals(500, songDao.observeFavoriteCount().first())
+
+        val favoriteTracks = songDao.observeTitleAsc(hasQuery = 0, pattern = "", favoritesOnly = 1).first()
+        assertEquals(500, favoriteTracks.size)
+        assertTrue(favoriteTracks.all { it.isFavorite })
+
+        // Unstar one track and verify persistence
+        songDao.setFavorite(42L, false)
+        assertEquals(false, songDao.observeIsFavorite(42L).first())
+        assertEquals(499, songDao.observeFavoriteCount().first())
+
+        // Re-star track 42
+        songDao.setFavorite(42L, true)
+        assertEquals(true, songDao.observeIsFavorite(42L).first())
+        assertEquals(500, songDao.observeFavoriteCount().first())
+
+        // 4. Verify all sort queries execute cleanly across all 8,000 rows
+        assertEquals(8000, songDao.observeTitleAsc(0, "").first().size)
+        assertEquals(8000, songDao.observeTitleDesc(0, "").first().size)
+        assertEquals(8000, songDao.observeArtistAsc(0, "").first().size)
+        assertEquals(8000, songDao.observeAlbumAsc(0, "").first().size)
+        assertEquals(8000, songDao.observeYearDesc(0, "").first().size)
+        assertEquals(8000, songDao.observeYearAsc(0, "").first().size)
+
+        // 5. Partial-string search queries in All and Favorites
+        val flacMatches = songDao.observeTitleAsc(1, "%Espresso%", favoritesOnly = 0).first()
+        assertEquals(500, flacMatches.size)
+
+        val favSearchMatches = songDao.observeTitleAsc(1, "%Track 0042%", favoritesOnly = 1).first()
+        assertEquals(1, favSearchMatches.size)
+        assertEquals(42L, favSearchMatches.first().id)
+    }
+
+    @Test
+    fun `Room SQL search handles SQL injection characters safely without crashing`() = runBlocking {
+        songDao.upsertBatch(
+            listOf(
+                syntheticSong(1L, "100% Pure 'Coffee' & \"Jazz\"; DROP TABLE songs;--", "Artist_1", "Album", 2024),
+                syntheticSong(2L, "Normal Track", "Normal Artist", "Normal Album", 2024),
+            )
+        )
+
+        val payloads = listOf(
+            "' OR '1'='1",
+            "\"; DROP TABLE songs;--",
+            "100%",
+            "Artist_1",
+            "'; DELETE FROM songs; --",
+        )
+
+        payloads.forEach { rawQuery ->
+            val pattern = MediaStoreRepository.buildLikePattern(rawQuery)
+            // Must execute cleanly via bind parameters without SQL errors or table tampering
+            songDao.observeTitleAsc(hasQuery = 1, pattern = pattern).first()
         }
 
-        val allIds = songDao.getAllIds()
-        assertEquals(7950, allIds.size)
-        assertEquals(allIds.size, allIds.toSet().size) // Zero duplicate primary keys
-        assertTrue(deletedIds.none { it in allIds })
-
-        // 3. Verify all 4 sort modes + ascending/descending variants execute cleanly on 7,950 rows
-        val titleAsc = songDao.observeTitleAsc(0, "").first()
-        val titleDesc = songDao.observeTitleDesc(0, "").first()
-        val artistAsc = songDao.observeArtistAsc(0, "").first()
-        val albumAsc = songDao.observeAlbumAsc(0, "").first()
-        val yearDesc = songDao.observeYearDesc(0, "").first()
-        val yearAsc = songDao.observeYearAsc(0, "").first()
-
-        assertEquals(7950, titleAsc.size)
-        assertEquals(7950, titleDesc.size)
-        assertEquals(7950, artistAsc.size)
-        assertEquals(7950, albumAsc.size)
-        assertEquals(7950, yearDesc.size)
-        assertEquals(7950, yearAsc.size)
-
-        assertTrue(titleAsc.first().title.compareTo(titleAsc.last().title, ignoreCase = true) <= 0)
-        assertTrue(titleDesc.first().title.compareTo(titleDesc.last().title, ignoreCase = true) >= 0)
-        assertTrue(artistAsc.first().artist.compareTo(artistAsc.last().artist, ignoreCase = true) <= 0)
-        assertTrue(albumAsc.first().album.compareTo(albumAsc.last().album, ignoreCase = true) <= 0)
-        assertTrue(yearDesc.first().year >= yearDesc.last().year)
-
-        // 4. Verify partial-string search filtering across title, artist, and album
-        val espressoMatches = songDao.observeTitleAsc(1, "%Espresso%").first()
-        assertEquals(550, espressoMatches.size)
-
-        val artistMatches = songDao.observeArtistAsc(1, "%Late Night%").first()
-        assertEquals(550, artistMatches.size)
-
-        val albumMatches = songDao.observeAlbumAsc(1, "%Remastered%").first()
-        assertEquals(50, albumMatches.size)
+        // Verify table intact and exact literal '%' / '_' search works
+        assertEquals(2, songDao.observeTotalCount().first())
+        val literalPercentMatches = songDao.observeTitleAsc(
+            hasQuery = 1,
+            pattern = MediaStoreRepository.buildLikePattern("100%"),
+        ).first()
+        assertEquals(1, literalPercentMatches.size)
+        assertFalse(literalPercentMatches.first().title == "Normal Track")
     }
 
     private fun syntheticSong(

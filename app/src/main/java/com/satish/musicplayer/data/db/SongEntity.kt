@@ -2,6 +2,7 @@ package com.satish.musicplayer.data.db
 
 import android.content.ContentUris
 import android.net.Uri
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -13,6 +14,7 @@ import androidx.room.PrimaryKey
         Index(value = ["artist"]),
         Index(value = ["album"]),
         Index(value = ["year"]),
+        Index(value = ["isFavorite"]),
     ],
 )
 data class SongEntity(
@@ -25,6 +27,7 @@ data class SongEntity(
     val durationMs: Long,
     val albumId: Long,
     val dateModified: Long,
+    @ColumnInfo(defaultValue = "0") val isFavorite: Boolean = false,
 ) {
     val albumArtUri: Uri
         get() = ContentUris.withAppendedId(ALBUM_ART_BASE_URI, albumId)

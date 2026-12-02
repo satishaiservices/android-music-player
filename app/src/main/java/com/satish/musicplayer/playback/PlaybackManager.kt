@@ -13,6 +13,7 @@ import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
 import com.satish.musicplayer.data.db.SongEntity
+import com.satish.musicplayer.data.security.UriSecurity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -71,6 +72,14 @@ class PlaybackManager(private val appContext: Context) {
         override fun onEvents(player: Player, events: Player.Events) {
             syncFromPlayer(player)
         }
+
+        override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
+            _playbackState.value = _playbackState.value.copy(shuffleEnabled = shuffleModeEnabled)
+        }
+
+        override fun onRepeatModeChanged(repeatMode: Int) {
+            _playbackState.value = _playbackState.value.copy(repeatMode = repeatMode)
+        }
     }
 
     fun connect() {
@@ -106,8 +115,9 @@ class PlaybackManager(private val appContext: Context) {
         if (songs.isEmpty()) return
         scope.launch {
             val mediaItems = withContext(Dispatchers.Default) {
-                songs.map { it.toMediaItem() }
+                songs.mapNotNull { it.toSafeMediaItem() }
             }
+            if (mediaItems.isEmpty()) return@launch
             val safeIndex = startIndex.coerceIn(0, mediaItems.lastIndex)
             val mediaController = ensureConnected() ?: return@launch
 
@@ -167,26 +177,6 @@ class PlaybackManager(private val appContext: Context) {
         }
     }
 
-    /**
-     * Removes the currently playing track from the active queue via [Player.removeMediaItem]
-     * and lets ExoPlayer automatically advance to the next track.
-     */
-    fun skipAndRemoveCurrent() {
-        val mediaController = controller ?: return
-        val count = mediaController.mediaItemCount
-        val currentIdx = mediaController.currentMediaItemIndex
-        if (!QueueNavigation.canRemoveAt(currentIdx, count)) return
-
-        val wasPlaying = mediaController.playWhenReady || mediaController.isPlaying
-        mediaController.removeMediaItem(currentIdx)
-        if (mediaController.mediaItemCount > 0 && wasPlaying) {
-            if (mediaController.playbackState == Player.STATE_IDLE) {
-                mediaController.prepare()
-            }
-            mediaController.play()
-        }
-    }
-
     fun removeFromQueueAt(index: Int) {
         val mediaController = controller ?: return
         if (QueueNavigation.canRemoveAt(index, mediaController.mediaItemCount)) {
@@ -196,23 +186,37 @@ class PlaybackManager(private val appContext: Context) {
 
     fun seekToPosition(positionMs: Long) {
         val mediaController = controller ?: return
-        val clamped = positionMs.coerceIn(0L, mediaController.duration.coerceAtLeast(0L))
+        val duration = mediaController.duration.takeIf { it > 0L } ?: 0L
+        val clamped = QueueNavigation.clampSeekPosition(0L, positionMs, duration)
         mediaController.seekTo(clamped)
         _playbackState.value = _playbackState.value.copy(positionMs = clamped)
     }
 
+    fun seekBy(deltaMs: Long) {
+        val mediaController = controller ?: return
+        val duration = mediaController.duration.takeIf { it > 0L } ?: 0L
+        val current = mediaController.currentPosition.coerceAtLeast(0L)
+        val target = QueueNavigation.clampSeekPosition(current, deltaMs, duration)
+        mediaController.seekTo(target)
+        _playbackState.value = _playbackState.value.copy(positionMs = target)
+    }
+
     fun toggleShuffle() {
         val mediaController = controller ?: return
-        mediaController.shuffleModeEnabled = !mediaController.shuffleModeEnabled
+        val nextShuffle = !mediaController.shuffleModeEnabled
+        mediaController.shuffleModeEnabled = nextShuffle
+        _playbackState.value = _playbackState.value.copy(shuffleEnabled = nextShuffle)
     }
 
     fun cycleRepeatMode() {
         val mediaController = controller ?: return
-        mediaController.repeatMode = when (mediaController.repeatMode) {
+        val nextRepeat = when (mediaController.repeatMode) {
             Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
             Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
             else -> Player.REPEAT_MODE_OFF
         }
+        mediaController.repeatMode = nextRepeat
+        _playbackState.value = _playbackState.value.copy(repeatMode = nextRepeat)
     }
 
     private suspend fun ensureConnected(): MediaController? {
@@ -301,7 +305,8 @@ class PlaybackManager(private val appContext: Context) {
         }
     }
 
-    private fun SongEntity.toMediaItem(): MediaItem {
+    private fun SongEntity.toSafeMediaItem(): MediaItem? {
+        val safeUri = UriSecurity.safeParseMediaUri(contentUri) ?: return null
         val metadata = MediaMetadata.Builder()
             .setTitle(title)
             .setArtist(artist)
@@ -311,7 +316,7 @@ class PlaybackManager(private val appContext: Context) {
 
         return MediaItem.Builder()
             .setMediaId(id.toString())
-            .setUri(contentUri)
+            .setUri(safeUri)
             .setMediaMetadata(metadata)
             .build()
     }

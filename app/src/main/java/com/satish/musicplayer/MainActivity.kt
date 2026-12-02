@@ -47,7 +47,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.satish.musicplayer.data.security.UriSecurity
 import com.satish.musicplayer.ui.MusicPlayerViewModel
+import com.satish.musicplayer.ui.screens.AboutRagaDialog
 import com.satish.musicplayer.ui.screens.EqualizerSheet
 import com.satish.musicplayer.ui.screens.LibraryScreen
 import com.satish.musicplayer.ui.screens.NowPlayingSheet
@@ -60,6 +62,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        UriSecurity.sanitizeIncomingIntent(intent)
         enableEdgeToEdge()
 
         setContent {
@@ -67,6 +70,11 @@ class MainActivity : ComponentActivity() {
                 RagaPlayerRoot(viewModel = viewModel)
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(UriSecurity.sanitizeIncomingIntent(intent))
     }
 }
 
@@ -114,6 +122,7 @@ private fun RagaPlayerRoot(viewModel: MusicPlayerViewModel) {
     var showNowPlaying by rememberSaveable { mutableStateOf(false) }
     var showEqualizer by rememberSaveable { mutableStateOf(false) }
     var showQueue by rememberSaveable { mutableStateOf(false) }
+    var showAbout by rememberSaveable { mutableStateOf(false) }
 
     if (!hasAudioPermission) {
         PermissionScreen(
@@ -121,11 +130,14 @@ private fun RagaPlayerRoot(viewModel: MusicPlayerViewModel) {
                 permissionLauncher.launch(requiredPermissions())
             },
             onOpenSettings = {
-                val intent = Intent(
-                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                    Uri.fromParts("package", context.packageName, null),
-                )
-                context.startActivity(intent)
+                try {
+                    val intent = Intent(
+                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.fromParts("package", context.packageName, null),
+                    )
+                    context.startActivity(intent)
+                } catch (_: Throwable) {
+                }
             },
         )
         return
@@ -133,43 +145,57 @@ private fun RagaPlayerRoot(viewModel: MusicPlayerViewModel) {
 
     val songs by viewModel.songs.collectAsStateWithLifecycle()
     val totalSongCount by viewModel.totalSongCount.collectAsStateWithLifecycle()
+    val favoriteCount by viewModel.favoriteCount.collectAsStateWithLifecycle()
+    val favoritesOnly by viewModel.favoritesOnly.collectAsStateWithLifecycle()
     val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
     val sortOption by viewModel.sortOption.collectAsStateWithLifecycle()
     val syncState by viewModel.syncState.collectAsStateWithLifecycle()
     val playbackState by viewModel.playbackState.collectAsStateWithLifecycle()
+    val isCurrentFavorite by viewModel.isCurrentFavorite.collectAsStateWithLifecycle()
     val queuePreview by viewModel.queuePreview.collectAsStateWithLifecycle()
     val equalizerState by viewModel.equalizerState.collectAsStateWithLifecycle()
 
     LibraryScreen(
         songs = songs,
         totalSongCount = totalSongCount,
+        favoriteCount = favoriteCount,
+        favoritesOnly = favoritesOnly,
         searchQuery = searchQuery,
         sortOption = sortOption,
         syncState = syncState,
         playbackState = playbackState,
+        isCurrentFavorite = isCurrentFavorite,
         onSearchQueryChange = viewModel::updateSearchQuery,
         onSortOptionChange = viewModel::updateSortOption,
+        onFavoritesFilterChange = viewModel::setFavoritesOnly,
+        onToggleSongFavorite = viewModel::toggleSongFavorite,
+        onToggleCurrentFavorite = viewModel::toggleCurrentFavorite,
         onRescanClick = viewModel::rescanLibrary,
         onPlaySongAtIndex = viewModel::playSongFromLibrary,
         onPlayAll = viewModel::playAllFromStart,
         onOpenNowPlaying = { showNowPlaying = true },
         onOpenEqualizer = { showEqualizer = true },
+        onOpenAbout = { showAbout = true },
         onTogglePlayPause = viewModel::togglePlayPause,
         onPrevious = viewModel::seekToPrevious,
+        onRewindStep = viewModel::rewindStep,
         onNext = viewModel::seekToNext,
-        onSkipRemove = viewModel::skipAndRemoveCurrent,
+        onFastForwardStep = viewModel::fastForwardStep,
     )
 
     if (showNowPlaying) {
         NowPlayingSheet(
             playbackState = playbackState,
+            isFavorite = isCurrentFavorite,
             onDismiss = { showNowPlaying = false },
+            onToggleFavorite = viewModel::toggleCurrentFavorite,
             onTogglePlayPause = viewModel::togglePlayPause,
             onPrevious = viewModel::seekToPrevious,
+            onRewindStep = viewModel::rewindStep,
             onNext = viewModel::seekToNext,
+            onFastForwardStep = viewModel::fastForwardStep,
             onGoToFirst = viewModel::seekToFirst,
             onGoToLast = viewModel::seekToLast,
-            onSkipRemoveCurrent = viewModel::skipAndRemoveCurrent,
             onSeekTo = viewModel::seekToPosition,
             onToggleShuffle = viewModel::toggleShuffle,
             onCycleRepeat = viewModel::cycleRepeatMode,
@@ -197,6 +223,12 @@ private fun RagaPlayerRoot(viewModel: MusicPlayerViewModel) {
             onDismiss = { showQueue = false },
             onSelectIndex = viewModel::seekToQueueIndex,
             onRemoveIndex = viewModel::removeFromQueueAt,
+        )
+    }
+
+    if (showAbout) {
+        AboutRagaDialog(
+            onDismiss = { showAbout = false },
         )
     }
 }

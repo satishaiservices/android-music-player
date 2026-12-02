@@ -1,6 +1,9 @@
 package com.satish.musicplayer.ui.screens
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -12,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Equalizer
@@ -20,15 +24,15 @@ import androidx.compose.material.icons.rounded.LastPage
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PlaylistPlay
-import androidx.compose.material.icons.rounded.PlaylistRemove
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -36,6 +40,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -53,19 +58,25 @@ import androidx.compose.ui.unit.dp
 import androidx.media3.common.Player
 import com.satish.musicplayer.playback.PlaybackUiState
 import com.satish.musicplayer.ui.components.AlbumArtThumbnail
+import com.satish.musicplayer.ui.components.HoldToSeekIconButton
+import com.satish.musicplayer.ui.theme.GoldenStar
+import com.satish.musicplayer.ui.theme.GoldenStarRich
 import com.satish.musicplayer.ui.util.formatDuration
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NowPlayingSheet(
     playbackState: PlaybackUiState,
+    isFavorite: Boolean,
     onDismiss: () -> Unit,
+    onToggleFavorite: () -> Unit,
     onTogglePlayPause: () -> Unit,
     onPrevious: () -> Unit,
+    onRewindStep: () -> Unit,
     onNext: () -> Unit,
+    onFastForwardStep: () -> Unit,
     onGoToFirst: () -> Unit,
     onGoToLast: () -> Unit,
-    onSkipRemoveCurrent: () -> Unit,
     onSeekTo: (Long) -> Unit,
     onToggleShuffle: () -> Unit,
     onCycleRepeat: () -> Unit,
@@ -117,35 +128,70 @@ fun NowPlayingSheet(
                 maxDecodeSizePx = 512,
             )
 
-            Spacer(modifier = Modifier.height(22.dp))
+            Spacer(modifier = Modifier.height(20.dp))
 
-            Text(
-                text = playbackState.title.ifBlank { "No track selected" },
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center,
-            )
+            // Title + Golden Star Favorite button
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = playbackState.title.ifBlank { "No track selected" },
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = buildString {
+                            append(playbackState.artist.ifBlank { "Unknown Artist" })
+                            if (playbackState.album.isNotBlank()) {
+                                append(" • ")
+                                append(playbackState.album)
+                            }
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
 
-            Spacer(modifier = Modifier.height(4.dp))
+                Spacer(modifier = Modifier.width(8.dp))
 
-            Text(
-                text = buildString {
-                    append(playbackState.artist.ifBlank { "Unknown Artist" })
-                    if (playbackState.album.isNotBlank()) {
-                        append(" • ")
-                        append(playbackState.album)
+                Surface(
+                    onClick = onToggleFavorite,
+                    enabled = playbackState.currentMediaId != null,
+                    shape = CircleShape,
+                    color = if (isFavorite) {
+                        GoldenStar.copy(alpha = 0.20f)
+                    } else {
+                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
+                    },
+                    border = if (isFavorite) {
+                        BorderStroke(1.dp, GoldenStarRich.copy(alpha = 0.7f))
+                    } else {
+                        null
+                    },
+                ) {
+                    Box(
+                        modifier = Modifier.size(46.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = if (isFavorite) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                            contentDescription = if (isFavorite) "Remove from Favorites" else "Add to Favorites",
+                            tint = if (isFavorite) GoldenStar else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(26.dp),
+                        )
                     }
-                },
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center,
-            )
+                }
+            }
 
-            Spacer(modifier = Modifier.height(18.dp))
+            Spacer(modifier = Modifier.height(16.dp))
 
             Slider(
                 value = if (durationMs > 0L) {
@@ -176,6 +222,12 @@ fun NowPlayingSheet(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Text(
+                    text = "Hold Prev / Next to seek ±5s",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+                    textAlign = TextAlign.Center,
+                )
+                Text(
                     text = formatDuration(durationMs),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -184,7 +236,7 @@ fun NowPlayingSheet(
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            // Primary Transport Row: First, Previous, Play/Pause, Next, Last
+            // Primary Transport Row: Go to First, Hold-Rewind/Prev, Play/Pause, Hold-FF/Next, Go to Last
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceEvenly,
@@ -201,13 +253,15 @@ fun NowPlayingSheet(
                     )
                 }
 
-                IconButton(
-                    onClick = onPrevious,
+                HoldToSeekIconButton(
                     enabled = playbackState.queueSize > 0,
+                    onTap = onPrevious,
+                    onHoldStep = onRewindStep,
+                    touchSize = 52.dp,
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.SkipPrevious,
-                        contentDescription = "Previous track",
+                        contentDescription = "Previous track or hold to rewind",
                         modifier = Modifier.size(36.dp),
                     )
                 }
@@ -233,13 +287,15 @@ fun NowPlayingSheet(
                     )
                 }
 
-                IconButton(
-                    onClick = onNext,
+                HoldToSeekIconButton(
                     enabled = playbackState.queueSize > 0,
+                    onTap = onNext,
+                    onHoldStep = onFastForwardStep,
+                    touchSize = 52.dp,
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.SkipNext,
-                        contentDescription = "Next track",
+                        contentDescription = "Next track or hold to fast-forward",
                         modifier = Modifier.size(36.dp),
                     )
                 }
@@ -256,62 +312,104 @@ fun NowPlayingSheet(
                 }
             }
 
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(16.dp))
 
-            // Mode & Skip-Remove Row: Shuffle, Skip & Remove, Repeat
+            // Mode Row: Glowing Shuffle ON/OFF indicator & Repeat mode toggle
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(onClick = onToggleShuffle) {
-                    Icon(
-                        imageVector = Icons.Rounded.Shuffle,
-                        contentDescription = "Toggle shuffle",
-                        tint = if (playbackState.shuffleEnabled) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                    )
-                }
-
-                FilledTonalButton(
-                    onClick = onSkipRemoveCurrent,
-                    enabled = playbackState.queueSize > 0,
+                val shuffleOn = playbackState.shuffleEnabled
+                Surface(
+                    onClick = onToggleShuffle,
+                    shape = RoundedCornerShape(24.dp),
+                    color = if (shuffleOn) {
+                        GoldenStar.copy(alpha = 0.22f)
+                    } else {
+                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
+                    },
+                    border = if (shuffleOn) {
+                        BorderStroke(1.dp, GoldenStarRich.copy(alpha = 0.75f))
+                    } else {
+                        null
+                    },
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.PlaylistRemove,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Skip & Remove")
+                    Row(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Shuffle,
+                            contentDescription = if (shuffleOn) "Shuffle ON" else "Shuffle OFF",
+                            tint = if (shuffleOn) GoldenStar else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = if (shuffleOn) "Shuffle ON" else "Shuffle",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = if (shuffleOn) FontWeight.Bold else FontWeight.Medium,
+                            color = if (shuffleOn) GoldenStar else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        if (shuffleOn) {
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .background(GoldenStarRich, CircleShape),
+                            )
+                        }
+                    }
                 }
 
-                IconButton(onClick = onCycleRepeat) {
-                    val isRepeatActive = playbackState.repeatMode != Player.REPEAT_MODE_OFF
-                    Icon(
-                        imageVector = if (playbackState.repeatMode == Player.REPEAT_MODE_ONE) {
-                            Icons.Rounded.RepeatOne
-                        } else {
-                            Icons.Rounded.Repeat
-                        },
-                        contentDescription = when (playbackState.repeatMode) {
-                            Player.REPEAT_MODE_ALL -> "Repeat all"
-                            Player.REPEAT_MODE_ONE -> "Repeat one"
-                            else -> "Repeat off"
-                        },
-                        tint = if (isRepeatActive) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                    )
+                val isRepeatActive = playbackState.repeatMode != Player.REPEAT_MODE_OFF
+                Surface(
+                    onClick = onCycleRepeat,
+                    shape = RoundedCornerShape(24.dp),
+                    color = if (isRepeatActive) {
+                        MaterialTheme.colorScheme.primaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
+                    },
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = if (playbackState.repeatMode == Player.REPEAT_MODE_ONE) {
+                                Icons.Rounded.RepeatOne
+                            } else {
+                                Icons.Rounded.Repeat
+                            },
+                            contentDescription = "Cycle repeat mode",
+                            tint = if (isRepeatActive) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = when (playbackState.repeatMode) {
+                                Player.REPEAT_MODE_ALL -> "Repeat All"
+                                Player.REPEAT_MODE_ONE -> "Repeat One"
+                                else -> "Repeat Off"
+                            },
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (isRepeatActive) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                        )
+                    }
                 }
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(14.dp))
 
             // Utility Row: Queue & Hardware Equalizer
             Row(

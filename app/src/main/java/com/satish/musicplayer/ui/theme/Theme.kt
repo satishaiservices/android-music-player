@@ -28,26 +28,26 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import java.time.LocalTime
 
 private val EspressoDarkColorScheme = darkColorScheme(
-    primary = CaramelCrema,
-    onPrimary = DarkBean,
+    primary = WarmCremaGold,
+    onPrimary = DarkRoastInk,
     primaryContainer = CaramelContainer,
     onPrimaryContainer = CaramelOnContainer,
-    secondary = RoastedHazelnut,
-    onSecondary = DarkBean,
-    secondaryContainer = DarkRoastHigh,
-    onSecondaryContainer = SteamedMilkCream,
+    secondary = SoftCaramel,
+    onSecondary = DarkRoastInk,
+    secondaryContainer = WarmMochaElevated,
+    onSecondaryContainer = CleanWarmCream,
     tertiary = CopperMocha,
-    onTertiary = DarkBean,
+    onTertiary = DarkRoastInk,
     background = EspressoBackground,
-    onBackground = SteamedMilkCream,
+    onBackground = CleanWarmCream,
     surface = EspressoSurface,
-    onSurface = SteamedMilkCream,
-    surfaceVariant = DarkRoast,
-    onSurfaceVariant = LatteFoam,
-    surfaceContainer = DarkRoast,
+    onSurface = CleanWarmCream,
+    surfaceVariant = WarmMochaCard,
+    onSurfaceVariant = MutedLatte,
+    surfaceContainer = WarmMochaCard,
     surfaceContainerLow = EspressoSurface,
-    surfaceContainerHigh = DarkRoastHigh,
-    surfaceContainerHighest = DarkRoastHigh,
+    surfaceContainerHigh = WarmMochaElevated,
+    surfaceContainerHighest = WarmMochaElevated,
     outline = EspressoOutline,
 )
 
@@ -78,7 +78,7 @@ private val CappuccinoLightColorScheme = lightColorScheme(
 /**
  * Automatic 6:00 PM / 6:00 AM rule:
  * - Light Theme (Cappuccino Latte): 06:00 (6:00 AM) through 17:59 (5:59 PM)
- * - Dark Theme (Espresso Roast): 18:00 (6:00 PM) through 05:59 (5:59 AM)
+ * - Dark Theme (Night Coffee): 18:00 (6:00 PM) through 05:59 (5:59 AM)
  */
 fun isDarkThemeForTime(time: LocalTime = LocalTime.now()): Boolean {
     return time.hour < 6 || time.hour >= 18

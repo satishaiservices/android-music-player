@@ -21,10 +21,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Equalizer
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
@@ -58,6 +61,7 @@ import com.satish.musicplayer.playback.PlaybackUiState
 import com.satish.musicplayer.ui.components.AlbumArtThumbnail
 import com.satish.musicplayer.ui.components.AlphabetFastScroller
 import com.satish.musicplayer.ui.components.MiniPlayerBar
+import com.satish.musicplayer.ui.theme.GoldenStar
 import com.satish.musicplayer.ui.util.formatDuration
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -65,21 +69,29 @@ import com.satish.musicplayer.ui.util.formatDuration
 fun LibraryScreen(
     songs: List<SongEntity>,
     totalSongCount: Int,
+    favoriteCount: Int,
+    favoritesOnly: Boolean,
     searchQuery: String,
     sortOption: SortOption,
     syncState: LibrarySyncState,
     playbackState: PlaybackUiState,
+    isCurrentFavorite: Boolean,
     onSearchQueryChange: (String) -> Unit,
     onSortOptionChange: (SortOption) -> Unit,
+    onFavoritesFilterChange: (Boolean) -> Unit,
+    onToggleSongFavorite: (Long, Boolean) -> Unit,
+    onToggleCurrentFavorite: () -> Unit,
     onRescanClick: () -> Unit,
     onPlaySongAtIndex: (Int) -> Unit,
     onPlayAll: () -> Unit,
     onOpenNowPlaying: () -> Unit,
     onOpenEqualizer: () -> Unit,
+    onOpenAbout: () -> Unit,
     onTogglePlayPause: () -> Unit,
     onPrevious: () -> Unit,
+    onRewindStep: () -> Unit,
     onNext: () -> Unit,
-    onSkipRemove: () -> Unit,
+    onFastForwardStep: () -> Unit,
 ) {
     val listState = rememberLazyListState()
     var sortMenuExpanded by remember { mutableStateOf(false) }
@@ -120,17 +132,26 @@ fun LibraryScreen(
                             contentDescription = "Rescan Library",
                         )
                     }
+                    IconButton(onClick = onOpenAbout) {
+                        Icon(
+                            imageVector = Icons.Rounded.Info,
+                            contentDescription = "About Raga",
+                        )
+                    }
                 },
             )
         },
         bottomBar = {
             MiniPlayerBar(
                 playbackState = playbackState,
+                isFavorite = isCurrentFavorite,
                 onOpenNowPlaying = onOpenNowPlaying,
+                onToggleFavorite = onToggleCurrentFavorite,
                 onTogglePlayPause = onTogglePlayPause,
                 onPrevious = onPrevious,
+                onRewindStep = onRewindStep,
                 onNext = onNext,
-                onSkipRemove = onSkipRemove,
+                onFastForwardStep = onFastForwardStep,
             )
         },
     ) { innerPadding ->
@@ -170,6 +191,35 @@ fun LibraryScreen(
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 8.dp),
             )
+
+            // Library Filter Row: All Songs vs Favorites
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                FilterChip(
+                    selected = !favoritesOnly,
+                    onClick = { onFavoritesFilterChange(false) },
+                    label = { Text("All ($totalSongCount)") },
+                )
+
+                FilterChip(
+                    selected = favoritesOnly,
+                    onClick = { onFavoritesFilterChange(true) },
+                    label = { Text("Favorites ($favoriteCount)") },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Rounded.Star,
+                            contentDescription = null,
+                            tint = if (favoritesOnly) GoldenStar else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    },
+                )
+            }
 
             // Sort Selector & Play All Row
             Row(
@@ -258,22 +308,23 @@ fun LibraryScreen(
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Icon(
-                            imageVector = Icons.Rounded.LibraryMusic,
+                            imageVector = if (favoritesOnly) Icons.Rounded.StarBorder else Icons.Rounded.LibraryMusic,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            tint = if (favoritesOnly) GoldenStar else MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(56.dp),
                         )
                         Spacer(modifier = Modifier.height(12.dp))
                         Text(
                             text = when {
                                 syncState.isSyncing -> "Scanning your local audio files…"
+                                favoritesOnly && searchQuery.isBlank() -> "No favorite songs yet — tap the Star on any track"
                                 searchQuery.isNotBlank() -> "No tracks match \"$searchQuery\""
                                 else -> "No local music files found on this device"
                             },
                             style = MaterialTheme.typography.titleMedium,
                             textAlign = TextAlign.Center,
                         )
-                        if (!syncState.isSyncing && searchQuery.isBlank()) {
+                        if (!syncState.isSyncing && !favoritesOnly && searchQuery.isBlank()) {
                             Spacer(modifier = Modifier.height(12.dp))
                             Button(onClick = onRescanClick) {
                                 Text("Rescan Library")
@@ -302,6 +353,7 @@ fun LibraryScreen(
                                 song = song,
                                 isPlayingCurrent = playbackState.currentMediaId == song.id,
                                 onClick = { onPlaySongAtIndex(index) },
+                                onToggleFavorite = { onToggleSongFavorite(song.id, song.isFavorite) },
                             )
                         }
                     }
@@ -325,6 +377,7 @@ private fun SongListRow(
     song: SongEntity,
     isPlayingCurrent: Boolean,
     onClick: () -> Unit,
+    onToggleFavorite: () -> Unit,
 ) {
     val subtitle = buildString {
         append(song.artist)
@@ -339,7 +392,7 @@ private fun SongListRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 8.dp),
+            .padding(start = 10.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         AlbumArtThumbnail(
@@ -374,7 +427,7 @@ private fun SongListRow(
             )
         }
 
-        Spacer(modifier = Modifier.width(8.dp))
+        Spacer(modifier = Modifier.width(4.dp))
 
         Text(
             text = formatDuration(song.durationMs),
@@ -385,5 +438,17 @@ private fun SongListRow(
                 MaterialTheme.colorScheme.onSurfaceVariant
             },
         )
+
+        IconButton(
+            onClick = onToggleFavorite,
+            modifier = Modifier.size(38.dp),
+        ) {
+            Icon(
+                imageVector = if (song.isFavorite) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                contentDescription = if (song.isFavorite) "Remove favorite" else "Mark favorite",
+                tint = if (song.isFavorite) GoldenStar else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                modifier = Modifier.size(20.dp),
+            )
+        }
     }
 }

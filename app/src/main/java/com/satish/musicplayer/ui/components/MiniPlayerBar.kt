@@ -14,9 +14,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.PlaylistRemove
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -30,15 +31,19 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.satish.musicplayer.playback.PlaybackUiState
+import com.satish.musicplayer.ui.theme.GoldenStar
 
 @Composable
 fun MiniPlayerBar(
     playbackState: PlaybackUiState,
+    isFavorite: Boolean,
     onOpenNowPlaying: () -> Unit,
+    onToggleFavorite: () -> Unit,
     onTogglePlayPause: () -> Unit,
     onPrevious: () -> Unit,
+    onRewindStep: () -> Unit,
     onNext: () -> Unit,
-    onSkipRemove: () -> Unit,
+    onFastForwardStep: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     if (playbackState.queueSize <= 0) return
@@ -82,7 +87,7 @@ fun MiniPlayerBar(
                     maxDecodeSizePx = 128,
                 )
 
-                Spacer(modifier = Modifier.width(12.dp))
+                Spacer(modifier = Modifier.width(10.dp))
 
                 Column(
                     modifier = Modifier.weight(1f),
@@ -104,10 +109,23 @@ fun MiniPlayerBar(
                     )
                 }
 
-                IconButton(onClick = onPrevious) {
+                IconButton(onClick = onToggleFavorite) {
+                    Icon(
+                        imageVector = if (isFavorite) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                        contentDescription = if (isFavorite) "Remove from favorites" else "Add to favorites",
+                        tint = if (isFavorite) GoldenStar else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+
+                HoldToSeekIconButton(
+                    enabled = playbackState.queueSize > 0,
+                    onTap = onPrevious,
+                    onHoldStep = onRewindStep,
+                    touchSize = 42.dp,
+                ) {
                     Icon(
                         imageVector = Icons.Rounded.SkipPrevious,
-                        contentDescription = "Previous track",
+                        contentDescription = "Previous track (hold to rewind)",
                     )
                 }
 
@@ -119,17 +137,15 @@ fun MiniPlayerBar(
                     )
                 }
 
-                IconButton(onClick = onNext) {
+                HoldToSeekIconButton(
+                    enabled = playbackState.queueSize > 0,
+                    onTap = onNext,
+                    onHoldStep = onFastForwardStep,
+                    touchSize = 42.dp,
+                ) {
                     Icon(
                         imageVector = Icons.Rounded.SkipNext,
-                        contentDescription = "Next track",
-                    )
-                }
-
-                IconButton(onClick = onSkipRemove) {
-                    Icon(
-                        imageVector = Icons.Rounded.PlaylistRemove,
-                        contentDescription = "Skip and remove from queue",
+                        contentDescription = "Next track (hold to fast-forward)",
                     )
                 }
             }
