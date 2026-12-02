@@ -1,6 +1,6 @@
 package com.satish.musicplayer.ui.components
 
-import androidx.compose.foundation.gestures.awaitEachPointer
+import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.indication
@@ -76,7 +76,7 @@ fun HoldToSeekIconButton(
             .indication(interactionSource, ripple(bounded = false, radius = touchSize / 2))
             .pointerInput(enabled) {
                 if (!enabled) return@pointerInput
-                awaitEachPointer {
+                awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     val press = PressInteraction.Press(down.position)
                     interactionSource.tryEmit(press)

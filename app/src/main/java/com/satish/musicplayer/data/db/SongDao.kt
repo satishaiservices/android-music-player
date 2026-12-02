@@ -40,7 +40,7 @@ interface SongDao {
         ORDER BY title COLLATE NOCASE ASC
         """
     )
-    fun observeTitleAsc(hasQuery: Int, pattern: String, favoritesOnly: Int = 0): Flow<List<SongEntity>>
+    fun observeTitleAsc(hasQuery: Int, pattern: String, favoritesOnly: Int): Flow<List<SongEntity>>
 
     @Query(
         """
@@ -50,7 +50,7 @@ interface SongDao {
         ORDER BY title COLLATE NOCASE DESC
         """
     )
-    fun observeTitleDesc(hasQuery: Int, pattern: String, favoritesOnly: Int = 0): Flow<List<SongEntity>>
+    fun observeTitleDesc(hasQuery: Int, pattern: String, favoritesOnly: Int): Flow<List<SongEntity>>
 
     @Query(
         """
@@ -60,7 +60,7 @@ interface SongDao {
         ORDER BY artist COLLATE NOCASE ASC, album COLLATE NOCASE ASC, title COLLATE NOCASE ASC
         """
     )
-    fun observeArtistAsc(hasQuery: Int, pattern: String, favoritesOnly: Int = 0): Flow<List<SongEntity>>
+    fun observeArtistAsc(hasQuery: Int, pattern: String, favoritesOnly: Int): Flow<List<SongEntity>>
 
     @Query(
         """
@@ -70,7 +70,7 @@ interface SongDao {
         ORDER BY album COLLATE NOCASE ASC, title COLLATE NOCASE ASC
         """
     )
-    fun observeAlbumAsc(hasQuery: Int, pattern: String, favoritesOnly: Int = 0): Flow<List<SongEntity>>
+    fun observeAlbumAsc(hasQuery: Int, pattern: String, favoritesOnly: Int): Flow<List<SongEntity>>
 
     @Query(
         """
@@ -80,7 +80,7 @@ interface SongDao {
         ORDER BY year DESC, title COLLATE NOCASE ASC
         """
     )
-    fun observeYearDesc(hasQuery: Int, pattern: String, favoritesOnly: Int = 0): Flow<List<SongEntity>>
+    fun observeYearDesc(hasQuery: Int, pattern: String, favoritesOnly: Int): Flow<List<SongEntity>>
 
     @Query(
         """
@@ -90,5 +90,5 @@ interface SongDao {
         ORDER BY CASE WHEN year <= 0 THEN 1 ELSE 0 END ASC, year ASC, title COLLATE NOCASE ASC
         """
     )
-    fun observeYearAsc(hasQuery: Int, pattern: String, favoritesOnly: Int = 0): Flow<List<SongEntity>>
+    fun observeYearAsc(hasQuery: Int, pattern: String, favoritesOnly: Int): Flow<List<SongEntity>>
 }

@@ -98,12 +98,12 @@ class LibraryDatabaseStressTest {
         assertEquals(500, songDao.observeFavoriteCount().first())
 
         // 4. Verify all sort queries execute cleanly across all 8,000 rows
-        assertEquals(8000, songDao.observeTitleAsc(0, "").first().size)
-        assertEquals(8000, songDao.observeTitleDesc(0, "").first().size)
-        assertEquals(8000, songDao.observeArtistAsc(0, "").first().size)
-        assertEquals(8000, songDao.observeAlbumAsc(0, "").first().size)
-        assertEquals(8000, songDao.observeYearDesc(0, "").first().size)
-        assertEquals(8000, songDao.observeYearAsc(0, "").first().size)
+        assertEquals(8000, songDao.observeTitleAsc(0, "", 0).first().size)
+        assertEquals(8000, songDao.observeTitleDesc(0, "", 0).first().size)
+        assertEquals(8000, songDao.observeArtistAsc(0, "", 0).first().size)
+        assertEquals(8000, songDao.observeAlbumAsc(0, "", 0).first().size)
+        assertEquals(8000, songDao.observeYearDesc(0, "", 0).first().size)
+        assertEquals(8000, songDao.observeYearAsc(0, "", 0).first().size)
 
         // 5. Partial-string search queries in All and Favorites
         val flacMatches = songDao.observeTitleAsc(1, "%Espresso%", favoritesOnly = 0).first()
@@ -134,7 +134,7 @@ class LibraryDatabaseStressTest {
         payloads.forEach { rawQuery ->
             val pattern = MediaStoreRepository.buildLikePattern(rawQuery)
             // Must execute cleanly via bind parameters without SQL errors or table tampering
-            songDao.observeTitleAsc(hasQuery = 1, pattern = pattern).first()
+            songDao.observeTitleAsc(hasQuery = 1, pattern = pattern, favoritesOnly = 0).first()
         }
 
         // Verify table intact and exact literal '%' / '_' search works
@@ -142,6 +142,7 @@ class LibraryDatabaseStressTest {
         val literalPercentMatches = songDao.observeTitleAsc(
             hasQuery = 1,
             pattern = MediaStoreRepository.buildLikePattern("100%"),
+            favoritesOnly = 0,
         ).first()
         assertEquals(1, literalPercentMatches.size)
         assertFalse(literalPercentMatches.first().title == "Normal Track")
